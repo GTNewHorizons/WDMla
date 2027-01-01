@@ -6,6 +6,8 @@ import net.minecraft.block.Block;
 import net.minecraft.client.Minecraft;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.item.ItemStack;
+import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.world.World;
 import net.minecraftforge.client.event.RenderWorldLastEvent;
 
@@ -35,9 +37,8 @@ public class DecoratorRenderer {
     @SubscribeEvent
     @SideOnly(Side.CLIENT)
     public void onRenderWorldLast(RenderWorldLastEvent event) {
-        if (RayTracing.instance().getTarget() == null || RayTracing.instance().getTargetStack() == null) {
-            return;
-        }
+        MovingObjectPosition target = RayTracing.instance().getTarget();
+        if (target == null || target.typeOfHit != MovingObjectPosition.MovingObjectType.BLOCK) return;
 
         double partialTicks = event.partialTicks;
 
@@ -48,11 +49,13 @@ public class DecoratorRenderer {
 
         if (world == null || player == null || viewEntity == null) return;
 
-        accessor.set(world, player, RayTracing.instance().getTarget(), viewEntity, partialTicks);
-
-        Block block = accessor.getBlock();
-
+        Block block = world.getBlock(target.blockX, target.blockY, target.blockZ);
         if (!ModuleRegistrar.instance().hasBlockDecorator(block)) return;
+
+        accessor.set(world, player, target, viewEntity, partialTicks);
+
+        ItemStack targetStack = RayTracing.instance().getTargetStack();
+        if (targetStack == null) return;
 
         GL11.glPushAttrib(GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT);
         GL11.glDisable(GL11.GL_TEXTURE_2D);
@@ -60,17 +63,15 @@ public class DecoratorRenderer {
         GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
         GL11.glDepthMask(false);
 
-        if (ModuleRegistrar.instance().hasBlockDecorator(block)) {
-            for (List<IWailaBlockDecorator> decoratorsList : ModuleRegistrar.instance().getBlockDecorators(block)
-                    .values()) {
-                for (IWailaBlockDecorator decorator : decoratorsList) try {
-                    GL11.glPushMatrix();
-                    decorator.decorateBlock(RayTracing.instance().getTargetStack(), accessor, ConfigHandler.instance());
-                    GL11.glPopMatrix();
-                } catch (Throwable e) {
-                    GL11.glPopMatrix();
-                    WailaExceptionHandler.handleErr(e, decorator.getClass().toString(), null);
-                }
+        for (List<IWailaBlockDecorator> decoratorsList : ModuleRegistrar.instance().getBlockDecorators(block)
+                .values()) {
+            for (IWailaBlockDecorator decorator : decoratorsList) try {
+                GL11.glPushMatrix();
+                decorator.decorateBlock(targetStack, accessor, ConfigHandler.instance());
+                GL11.glPopMatrix();
+            } catch (Throwable e) {
+                GL11.glPopMatrix();
+                WailaExceptionHandler.handleErr(e, decorator.getClass().toString(), null);
             }
         }
 
